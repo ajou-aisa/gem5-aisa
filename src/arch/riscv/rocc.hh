@@ -5,7 +5,8 @@
  * commands; funct3 0 stays gem5's m5ops. A RoCC command is handed, at
  * execute time, to the accelerator registered for the issuing thread's
  * System. A fence waits until that accelerator has drained, like Rocket's
- * fence waiting on rocc.busy.
+ * fence waiting on rocc.busy: while it is busy the fence faults with
+ * RoccRetry too, so a hart woken early (an interrupt in FS) checks again.
  *
  * When the accelerator cannot take the command yet (its queue is full),
  * or the command returns a value in rd that is not ready, the instruction
@@ -63,7 +64,8 @@ void registerRocc(System *system, RoccAccelerator *accelerator);
 Fault roccIssue(ThreadContext *tc, uint32_t inst, uint64_t rs1, uint64_t rs2,
                 uint64_t &rd);
 
-void roccFence(ThreadContext *tc);
+/** NoFault once the accelerator is idle (or absent). */
+Fault roccFence(ThreadContext *tc);
 
 } // namespace RiscvISA
 } // namespace gem5

@@ -1336,7 +1336,9 @@ decode QUADRANT default Unknown::unknown() {
         0x03: decode FUNCT3 {
             format FenceOp {
                 0x0: fence({{
-                    roccFence(xc->tcBase());
+                    Fault rocc_fault = roccFence(xc->tcBase());
+                    if (rocc_fault != NoFault)
+                        return rocc_fault;
                 }}, uint64_t, IsReadBarrier, IsWriteBarrier, No_OpClass);
                 0x1: fence_i({{
                 }}, uint64_t, IsNonSpeculative, IsSerializeAfter,

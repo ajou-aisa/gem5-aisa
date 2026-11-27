@@ -22,11 +22,17 @@ registry()
     return accelerators;
 }
 
-/* Leaves rd and the PC alone and parks the thread; it re-executes once woken. */
+/*
+ * Leaves rd and the PC alone and parks the thread; it re-executes once
+ * woken. A fence parks until the accelerator is idle, a command until its
+ * retry can make progress.
+ */
 class RoccRetry : public FaultBase
 {
   public:
-    explicit RoccRetry(RoccAccelerator *accelerator) : accelerator(accelerator) {}
+    RoccRetry(RoccAccelerator *accelerator, bool fence)
+        : accelerator(accelerator), fence(fence)
+    {}
 
     FaultName name() const override { return "rocc_retry"; }
 
@@ -34,11 +40,15 @@ class RoccRetry : public FaultBase
     invoke(ThreadContext *tc, const StaticInstPtr &inst =
                nullStaticInstPtr) override
     {
-        accelerator->parkUntilReady(tc);
+        if (fence)
+            accelerator->suspendUntilIdle(tc);
+        else
+            accelerator->parkUntilReady(tc);
     }
 
   private:
     RoccAccelerator *accelerator;
+    bool fence;
 };
 
 RoccAccelerator *
@@ -68,17 +78,18 @@ roccIssue(ThreadContext *tc, uint32_t inst, uint64_t rs1, uint64_t rs2,
              "RoCC instruction %#x executed with no accelerator", inst);
     const auto value = accelerator->issue(tc, inst, rs1, rs2);
     if (!value)
-        return std::make_shared<RoccRetry>(accelerator);
+        return std::make_shared<RoccRetry>(accelerator, false);
     rd = *value;
     return NoFault;
 }
 
-void
+Fault
 roccFence(ThreadContext *tc)
 {
     RoccAccelerator *accelerator = find(tc);
     if (accelerator && accelerator->busy())
-        accelerator->suspendUntilIdle(tc);
+        return std::make_shared<RoccRetry>(accelerator, true);
+    return NoFault;
 }
 
 } // namespace RiscvISA
