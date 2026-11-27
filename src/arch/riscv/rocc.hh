@@ -14,9 +14,18 @@
  * parked, and once woken it executes the same instruction again. This is
  * how the core stalls on RoCC backpressure.
  *
- * Suspending the thread from execute / fault invoke is safe on CPU models
- * that execute non-memory instructions in order at commit (TimingSimple,
- * Minor); O3 support needs its own commit-time hook.
+ * The decoder marks commands IsNonSpeculative | IsSerializeAfter. O3
+ * holds them in its non-speculative IQ until Commit::commitHead sees them
+ * at the ROB head with older stores drained; execute is therefore safe
+ * for accelerator side effects without another commit-time issue hook.
+ * Fences use the same ROB-head scheduling through their barrier flags.
+ *
+ * Only RoccRetry::invoke may park the thread. O3 invokes faults at commit
+ * and then schedules a trap squash. Leaving the PC unchanged replays the
+ * instruction after wakeup, even if the hart slept through that event.
+ * An accepted command waiting for rd must retain its response across this
+ * replay rather than issue again. TimingSimple and Minor use the same
+ * fault/park/replay protocol.
  */
 
 #ifndef __ARCH_RISCV_ROCC_HH__

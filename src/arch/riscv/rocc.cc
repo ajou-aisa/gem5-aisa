@@ -25,7 +25,8 @@ registry()
 /*
  * Leaves rd and the PC alone and parks the thread; it re-executes once
  * woken. A fence parks until the accelerator is idle, a command until its
- * retry can make progress.
+ * retry can make progress. On O3 this runs in Commit::commitHead, not
+ * execute; the subsequent trap squash restarts at the unchanged PC.
  */
 class RoccRetry : public FaultBase
 {
