@@ -74,6 +74,7 @@ Fetch1::Fetch1(const std::string &name_,
     lineSnap(params.fetch1LineSnapWidth),
     maxLineWidth(params.fetch1LineWidth),
     fetchLimit(params.fetch1FetchLimit),
+    redirectUnderMiss(params.fetch1RedirectUnderMiss),
     fetchInfo(params.numThreads),
     threadPriority(0),
     requests(name_ + ".requests", "lines", params.fetch1FetchLimit),
@@ -438,6 +439,10 @@ Fetch1::recvTimingResp(PacketPtr response)
         DPRINTF(Fetch, "Received error response packet: %s\n",
             fetch_request->id);
     }
+    if (fetch_request == discardedRefill) {
+        delete fetch_request;
+        discardedRefill = nullptr;
+    }
 
     /* We go to idle even if there are more things to do on the queues as
      *  it's the job of step to actually step us on to the next transaction */
@@ -491,6 +496,18 @@ Fetch1::changeStream(const BranchData &branch)
     Fetch1ThreadInfo &thread = fetchInfo[branch.threadId];
 
     updateExpectedSeqNums(branch);
+
+    if (redirectUnderMiss && !discardedRefill && !transfers.empty()) {
+        auto head = transfers.front();
+        if (head->state == FetchRequest::RequestIssuing &&
+            head->id.threadId == branch.threadId &&
+            (head->id.streamSeqNum != thread.streamSeqNum ||
+             head->id.predictionSeqNum != thread.predictionSeqNum)) {
+            discardedRefill = head;
+            transfers.pop();
+            nextStageReserve[branch.threadId].freeReservation();
+        }
+    }
 
     /* Start fetching again if we were stopped */
     switch (branch.reason) {
@@ -730,7 +747,8 @@ Fetch1::wakeupFetch(ThreadID tid)
 bool
 Fetch1::isDrained()
 {
-    bool drained = numInFlightFetches() == 0 && (*out.inputWire).isBubble();
+    bool drained = !discardedRefill && numInFlightFetches() == 0 &&
+        (*out.inputWire).isBubble();
     for (ThreadID tid = 0; tid < cpu.numThreads; tid++) {
         Fetch1ThreadInfo &thread = fetchInfo[tid];
         DPRINTF(Drain, "isDrained[tid:%d]: %s %s%s\n",

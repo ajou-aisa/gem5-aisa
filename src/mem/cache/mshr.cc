@@ -537,7 +537,10 @@ MSHR::handleSnoop(PacketPtr pkt, Counter _order)
         pkt->setHasSharers();
     }
 
-    return will_respond;
+    // A clean behind an in-service upgrade is also deferred. The
+    // target above already promised its WriteClean to the destination;
+    // snooping an old Owned block as well would clean the line twice.
+    return will_respond || (isPendingModified() && pkt->isClean());
 }
 
 MSHR::TargetList

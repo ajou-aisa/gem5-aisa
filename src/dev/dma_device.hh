@@ -70,6 +70,8 @@ class DmaPort : public RequestPort, public Drainable
      * packet. Otherwise remember that we are waiting for a retry.
      */
     void trySendTimingReq();
+    /** Called at the actual send edge, including retries. */
+    virtual bool sendDmaPacket(PacketPtr pkt) { return sendTimingReq(pkt); }
 
     /**
      * For timing, attempt to send the first item on the transmit

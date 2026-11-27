@@ -40,6 +40,7 @@
 #include <functional>
 
 #include "cpu/minor/cpu.hh"
+#include "cpu/minor/commit_stall.hh"
 #include "cpu/minor/exec_context.hh"
 #include "cpu/minor/fetch1.hh"
 #include "cpu/minor/lsq.hh"
@@ -1040,6 +1041,14 @@ Execute::commitInst(MinorDynInstPtr inst, bool early_memory_issue,
 
         fault = inst->staticInst->execute(&context,
             inst->traceData);
+
+        if (auto *stall = dynamic_cast<CommitStall *>(fault.get())) {
+            // No PC advance, barrier completion or speculative side effect.
+            // The live FU head keeps Execute ticking and is interruptible.
+            stall->observeWait(thread);
+            fault = NoFault;
+            return false;
+        }
 
         /* Set the predicate for tracing and dump */
         if (inst->traceData)

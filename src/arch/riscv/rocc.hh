@@ -5,8 +5,8 @@
  * commands; funct3 0 stays gem5's m5ops. A RoCC command is handed, at
  * execute time, to the accelerator registered for the issuing thread's
  * System. A fence waits until that accelerator has drained, like Rocket's
- * fence waiting on rocc.busy: while it is busy the fence faults with
- * RoccRetry too, so a hart woken early (an interrupt in FS) checks again.
+ * fence waiting on rocc.busy. Minor holds a busy fence at the in-order
+ * head; other CPUs park and re-check after wakeup, including FS interrupts.
  *
  * When the accelerator cannot take the command yet (its queue is full),
  * or the command returns a value in rd that is not ready, the instruction
@@ -14,13 +14,13 @@
  * parked, and once woken it executes the same instruction again. This is
  * how the core stalls on RoCC backpressure.
  *
- * The decoder marks commands IsNonSpeculative | IsSerializeAfter. O3
+ * The decoder marks commands IsNonSpeculative, not IsSerializeAfter. O3
  * holds them in its non-speculative IQ until Commit::commitHead sees them
  * at the ROB head with older stores drained; execute is therefore safe
  * for accelerator side effects without another commit-time issue hook.
  * Fences use the same ROB-head scheduling through their barrier flags.
  *
- * Only RoccRetry::invoke may park the thread. O3 invokes faults at commit
+ * Only fault invocation may park the thread. O3 invokes faults at commit
  * and then schedules a trap squash. Leaving the PC unchanged replays the
  * instruction after wakeup, even if the hart slept through that event.
  * An accepted command waiting for rd must retain its response across this
@@ -62,6 +62,7 @@ class RoccAccelerator
 
     /** True while any accepted command has not completed. */
     virtual bool busy() const = 0;
+    virtual void observeFenceWait(ThreadContext *) {}
 
     /** Suspend @tc now; activate it again once busy() turns false. */
     virtual void suspendUntilIdle(ThreadContext *tc) = 0;

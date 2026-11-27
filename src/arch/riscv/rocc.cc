@@ -3,6 +3,7 @@
 #include <unordered_map>
 
 #include "base/logging.hh"
+#include "cpu/minor/commit_stall.hh"
 #include "cpu/thread_context.hh"
 #include "sim/faults.hh"
 
@@ -31,8 +32,8 @@ registry()
 class RoccRetry : public FaultBase
 {
   public:
-    RoccRetry(RoccAccelerator *accelerator, bool fence)
-        : accelerator(accelerator), fence(fence)
+    explicit RoccRetry(RoccAccelerator *accelerator)
+        : accelerator(accelerator)
     {}
 
     FaultName name() const override { return "rocc_retry"; }
@@ -41,15 +42,30 @@ class RoccRetry : public FaultBase
     invoke(ThreadContext *tc, const StaticInstPtr &inst =
                nullStaticInstPtr) override
     {
-        if (fence)
-            accelerator->suspendUntilIdle(tc);
-        else
-            accelerator->parkUntilReady(tc);
+        accelerator->parkUntilReady(tc);
     }
 
   private:
     RoccAccelerator *accelerator;
-    bool fence;
+};
+
+// RocketCore.scala:354-358,905: busy interlocks FENCE; it does not
+// redirect fetch. A rejected RoCC command, in contrast, replays in WB.
+class RoccFenceRetry : public minor::CommitStall
+{
+  public:
+    explicit RoccFenceRetry(RoccAccelerator *acc) : accelerator(acc) {}
+    FaultName name() const override { return "rocc_fence_wait"; }
+    void observeWait(ThreadContext *tc) override
+    {
+        accelerator->observeFenceWait(tc);
+    }
+    void invoke(ThreadContext *tc, const StaticInstPtr &) override
+    {
+        accelerator->suspendUntilIdle(tc);
+    }
+  private:
+    RoccAccelerator *accelerator;
 };
 
 RoccAccelerator *
@@ -79,7 +95,7 @@ roccIssue(ThreadContext *tc, uint32_t inst, uint64_t rs1, uint64_t rs2,
              "RoCC instruction %#x executed with no accelerator", inst);
     const auto value = accelerator->issue(tc, inst, rs1, rs2);
     if (!value)
-        return std::make_shared<RoccRetry>(accelerator, false);
+        return std::make_shared<RoccRetry>(accelerator);
     rd = *value;
     return NoFault;
 }
@@ -89,7 +105,7 @@ roccFence(ThreadContext *tc)
 {
     RoccAccelerator *accelerator = find(tc);
     if (accelerator && accelerator->busy())
-        return std::make_shared<RoccRetry>(accelerator, true);
+        return std::make_shared<RoccFenceRetry>(accelerator);
     return NoFault;
 }
 

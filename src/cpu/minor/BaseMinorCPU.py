@@ -321,6 +321,9 @@ class BaseMinorCPU(BaseCPU):
     fetch1FetchLimit = Param.Unsigned(
         1, "Number of line fetches allowable in flight at once"
     )
+    fetch1RedirectUnderMiss = Param.Bool(
+        False, "Allow one squashed line refill to finish outside the fetch queue"
+    )
     fetch1LineSnapWidth = Param.Unsigned(
         0,
         "Fetch1 'line' fetch snap size in bytes"

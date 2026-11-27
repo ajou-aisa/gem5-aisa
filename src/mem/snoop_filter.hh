@@ -142,6 +142,14 @@ class SnoopFilter : public SimObject
     std::pair<SnoopList, Cycles> lookupRequest(const Packet* cpkt,
                                         const ResponsePort& cpu_side_port);
 
+    /** Conservative directory test, including transient upstream fills.
+     * Only valid until the next memory-system event. */
+    bool tracksLine(Addr addr, bool secure) const
+    {
+        const Addr line = addr & ~Addr(linesize - 1);
+        return cachedLocations.count(line | (secure ? LineSecure : 0));
+    }
+
     /**
      * For an un-successful request, revert the change to the snoop
      * filter. Also take care of erasing any null entries. This method

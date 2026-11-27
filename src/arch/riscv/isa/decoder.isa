@@ -6136,14 +6136,21 @@ decode QUADRANT default Unknown::unknown() {
         0x1e: decode FUNCT3 {
             0x0: M5Op::M5Op();
             format ROp {
-                0x3, 0x7: rocc({{
+                // Rocket IDecode: CUSTOM3_RS1_RS2 has no integer
+                // destination, even if the unused rd field is nonzero.
+                0x3: SystemOp::rocc_post({{
+                    uint64_t unused;
+                    return roccIssue(xc->tcBase(), bits(machInst, 31, 0),
+                                     Rs1, Rs2, unused);
+                }}, IsNonSpeculative, IsUnverifiable);
+                0x7: rocc({{
                     uint64_t value = 0;
                     Fault rocc_fault = roccIssue(xc->tcBase(),
                         bits(machInst, 31, 0), Rs1, Rs2, value);
                     if (rocc_fault != NoFault)
                         return rocc_fault;
                     Rd = value;
-                }}, IsNonSpeculative, IsSerializeAfter, IsUnverifiable);
+                }}, IsNonSpeculative, IsUnverifiable);
             }
         }
     }

@@ -272,7 +272,7 @@ DmaPort::trySendTimingReq()
     // Check if this was the last packet now, since hypothetically the packet
     // response may come immediately, and state may be deleted.
     bool last = state->gen.last();
-    if (sendTimingReq(pkt)) {
+    if (sendDmaPacket(pkt)) {
         pendingCount++;
     } else {
         retryPending = true;

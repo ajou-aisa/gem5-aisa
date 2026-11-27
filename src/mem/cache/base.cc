@@ -2609,6 +2609,17 @@ BaseCache::CpuSidePort::tryTiming(PacketPtr pkt)
     if (cache.system->bypassCaches() || pkt->isExpressSnoop()) {
         // always let express snoop packets through even if blocked
         return true;
+    } else if (blocked && !mustSendRetry && cache.isReadOnly &&
+               cache.blocked == (1 << Blocked_NoMSHRs) &&
+               pkt->req->isInstFetch() && pkt->cmd == MemCmd::ReadReq) {
+        // A full refill queue need not stall a readable I-cache hit.
+        // Never accept a miss (or allocate a target), and never bypass
+        // another block cause or an outstanding retry obligation.
+        CacheBlk *blk = cache.tags->findBlock({pkt->getAddr(), pkt->isSecure()});
+        if (blk && blk->isSet(CacheBlk::ReadableBit))
+            return true;
+        mustSendRetry = true;
+        return false;
     } else if (blocked || mustSendRetry) {
         // either already committed to send a retry, or blocked
         mustSendRetry = true;
