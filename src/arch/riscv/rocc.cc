@@ -4,6 +4,7 @@
 
 #include "base/logging.hh"
 #include "cpu/thread_context.hh"
+#include "sim/faults.hh"
 
 namespace gem5
 {
@@ -20,6 +21,25 @@ registry()
     static std::unordered_map<System *, RoccAccelerator *> accelerators;
     return accelerators;
 }
+
+/* Leaves rd and the PC alone and parks the thread; it re-executes once woken. */
+class RoccRetry : public FaultBase
+{
+  public:
+    explicit RoccRetry(RoccAccelerator *accelerator) : accelerator(accelerator) {}
+
+    FaultName name() const override { return "rocc_retry"; }
+
+    void
+    invoke(ThreadContext *tc, const StaticInstPtr &inst =
+               nullStaticInstPtr) override
+    {
+        accelerator->parkUntilReady(tc);
+    }
+
+  private:
+    RoccAccelerator *accelerator;
+};
 
 RoccAccelerator *
 find(ThreadContext *tc)
@@ -39,13 +59,18 @@ registerRocc(System *system, RoccAccelerator *accelerator)
     registry()[system] = accelerator;
 }
 
-uint64_t
-roccIssue(ThreadContext *tc, uint32_t inst, uint64_t rs1, uint64_t rs2)
+Fault
+roccIssue(ThreadContext *tc, uint32_t inst, uint64_t rs1, uint64_t rs2,
+          uint64_t &rd)
 {
     RoccAccelerator *accelerator = find(tc);
     panic_if(!accelerator,
              "RoCC instruction %#x executed with no accelerator", inst);
-    return accelerator->issue(tc, inst, rs1, rs2);
+    const auto value = accelerator->issue(tc, inst, rs1, rs2);
+    if (!value)
+        return std::make_shared<RoccRetry>(accelerator);
+    rd = *value;
+    return NoFault;
 }
 
 void

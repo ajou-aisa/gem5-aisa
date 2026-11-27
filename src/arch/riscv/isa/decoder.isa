@@ -6135,8 +6135,12 @@ decode QUADRANT default Unknown::unknown() {
             0x0: M5Op::M5Op();
             format ROp {
                 0x3, 0x7: rocc({{
-                    Rd = roccIssue(xc->tcBase(), bits(machInst, 31, 0),
-                                   Rs1, Rs2);
+                    uint64_t value = 0;
+                    Fault rocc_fault = roccIssue(xc->tcBase(),
+                        bits(machInst, 31, 0), Rs1, Rs2, value);
+                    if (rocc_fault != NoFault)
+                        return rocc_fault;
+                    Rd = value;
                 }}, IsNonSpeculative, IsSerializeAfter, IsUnverifiable);
             }
         }

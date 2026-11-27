@@ -7,15 +7,24 @@
  * System. A fence waits until that accelerator has drained, like Rocket's
  * fence waiting on rocc.busy.
  *
- * The fence wait suspends the thread from inside execute. That is safe on
- * CPU models that execute non-memory instructions in order at commit
- * (TimingSimple, Minor); O3 support needs its own commit-time hook.
+ * When the accelerator cannot take the command yet (its queue is full),
+ * or the command returns a value in rd that is not ready, the instruction
+ * faults with RoccRetry: rd and the PC stay unchanged, the thread is
+ * parked, and once woken it executes the same instruction again. This is
+ * how the core stalls on RoCC backpressure.
+ *
+ * Suspending the thread from execute / fault invoke is safe on CPU models
+ * that execute non-memory instructions in order at commit (TimingSimple,
+ * Minor); O3 support needs its own commit-time hook.
  */
 
 #ifndef __ARCH_RISCV_ROCC_HH__
 #define __ARCH_RISCV_ROCC_HH__
 
 #include <cstdint>
+#include <optional>
+
+#include "base/types.hh"
 
 namespace gem5
 {
@@ -31,9 +40,15 @@ class RoccAccelerator
   public:
     virtual ~RoccAccelerator() = default;
 
-    /** Accept a committed command and return the value written to rd. */
-    virtual uint64_t issue(ThreadContext *tc, uint32_t inst,
-                           uint64_t rs1, uint64_t rs2) = 0;
+    /**
+     * Offer a committed command. Return the value for rd, or nullopt when
+     * the command must be retried (not accepted yet, or rd not ready).
+     */
+    virtual std::optional<uint64_t> issue(ThreadContext *tc, uint32_t inst,
+                                          uint64_t rs1, uint64_t rs2) = 0;
+
+    /** Park @tc until a retry of its last issue() can make progress. */
+    virtual void parkUntilReady(ThreadContext *tc) = 0;
 
     /** True while any accepted command has not completed. */
     virtual bool busy() const = 0;
@@ -44,8 +59,9 @@ class RoccAccelerator
 
 void registerRocc(System *system, RoccAccelerator *accelerator);
 
-uint64_t roccIssue(ThreadContext *tc, uint32_t inst,
-                   uint64_t rs1, uint64_t rs2);
+/** Execute a RoCC instruction; NoFault means @rd holds the result. */
+Fault roccIssue(ThreadContext *tc, uint32_t inst, uint64_t rs1, uint64_t rs2,
+                uint64_t &rd);
 
 void roccFence(ThreadContext *tc);
 
