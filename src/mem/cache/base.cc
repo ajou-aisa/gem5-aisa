@@ -2615,9 +2615,11 @@ BaseCache::CpuSidePort::tryTiming(PacketPtr pkt)
         // A full refill queue need not stall a readable I-cache hit.
         // Never accept a miss (or allocate a target), and never bypass
         // another block cause or an outstanding retry obligation.
-        CacheBlk *blk = cache.tags->findBlock({pkt->getAddr(), pkt->isSecure()});
-        if (blk && blk->isSet(CacheBlk::ReadableBit))
+        CacheBlk *blk =
+            cache.tags->findBlock({pkt->getAddr(), pkt->isSecure()});
+        if (blk && blk->isSet(CacheBlk::ReadableBit)) {
             return true;
+        }
         mustSendRetry = true;
         return false;
     } else if (blocked || mustSendRetry) {

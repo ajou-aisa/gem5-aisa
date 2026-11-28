@@ -144,7 +144,8 @@ class SnoopFilter : public SimObject
 
     /** Conservative directory test, including transient upstream fills.
      * Only valid until the next memory-system event. */
-    bool tracksLine(Addr addr, bool secure) const
+    bool
+    tracksLine(Addr addr, bool secure) const
     {
         const Addr line = addr & ~Addr(linesize - 1);
         return cachedLocations.count(line | (secure ? LineSecure : 0));

@@ -748,7 +748,7 @@ bool
 Fetch1::isDrained()
 {
     bool drained = !discardedRefill && numInFlightFetches() == 0 &&
-        (*out.inputWire).isBubble();
+                   (*out.inputWire).isBubble();
     for (ThreadID tid = 0; tid < cpu.numThreads; tid++) {
         Fetch1ThreadInfo &thread = fetchInfo[tid];
         DPRINTF(Drain, "isDrained[tid:%d]: %s %s%s\n",

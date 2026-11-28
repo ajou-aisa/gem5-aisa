@@ -71,7 +71,11 @@ class DmaPort : public RequestPort, public Drainable
      */
     void trySendTimingReq();
     /** Called at the actual send edge, including retries. */
-    virtual bool sendDmaPacket(PacketPtr pkt) { return sendTimingReq(pkt); }
+    virtual bool
+    sendDmaPacket(PacketPtr pkt)
+    {
+        return sendTimingReq(pkt);
+    }
 
     /**
      * For timing, attempt to send the first item on the transmit
