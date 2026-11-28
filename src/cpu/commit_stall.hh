@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: BSD-3-Clause
-#ifndef __CPU_MINOR_COMMIT_STALL_HH__
-#define __CPU_MINOR_COMMIT_STALL_HH__
+#ifndef __CPU_COMMIT_STALL_HH__
+#define __CPU_COMMIT_STALL_HH__
 
 #include "sim/faults.hh"
 
-namespace gem5::minor
+namespace gem5
 {
 
 // Side-effect-free, level-sensitive interlock. Minor can retain the
@@ -15,6 +15,6 @@ class CommitStall : public FaultBase
     virtual void observeWait(ThreadContext *tc) = 0;
 };
 
-} // namespace gem5::minor
+} // namespace gem5
 
 #endif

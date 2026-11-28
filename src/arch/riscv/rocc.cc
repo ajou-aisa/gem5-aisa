@@ -3,7 +3,7 @@
 #include <unordered_map>
 
 #include "base/logging.hh"
-#include "cpu/minor/commit_stall.hh"
+#include "cpu/commit_stall.hh"
 #include "cpu/thread_context.hh"
 #include "sim/faults.hh"
 
@@ -51,7 +51,7 @@ class RoccRetry : public FaultBase
 
 // RocketCore.scala:354-358,905: busy interlocks FENCE; it does not
 // redirect fetch. A rejected RoCC command, in contrast, replays in WB.
-class RoccFenceRetry : public minor::CommitStall
+class RoccFenceRetry : public CommitStall
 {
   public:
     explicit RoccFenceRetry(RoccAccelerator *acc) : accelerator(acc) {}

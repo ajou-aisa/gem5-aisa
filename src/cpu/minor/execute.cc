@@ -39,8 +39,8 @@
 
 #include <functional>
 
+#include "cpu/commit_stall.hh"
 #include "cpu/minor/cpu.hh"
-#include "cpu/minor/commit_stall.hh"
 #include "cpu/minor/exec_context.hh"
 #include "cpu/minor/fetch1.hh"
 #include "cpu/minor/lsq.hh"
