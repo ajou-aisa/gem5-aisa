@@ -30,6 +30,7 @@
 
 #include <unordered_map>
 
+#include "arch/riscv/faults.hh"
 #include "base/logging.hh"
 #include "cpu/commit_stall.hh"
 #include "cpu/thread_context.hh"
@@ -131,6 +132,10 @@ roccIssue(ThreadContext *tc, uint32_t inst, uint64_t rs1, uint64_t rs2,
     RoccAccelerator *accelerator = find(tc);
     panic_if(!accelerator, "RoCC instruction %#x executed with no accelerator",
              inst);
+    if (!accelerator->attachedTo(tc)) {
+        return std::make_shared<IllegalInstFault>(
+            "RoCC instruction on a core without an accelerator", inst);
+    }
     const auto value = accelerator->issue(tc, inst, rs1, rs2);
     if (!value) {
         return std::make_shared<RoccRetry>(accelerator);
@@ -143,7 +148,7 @@ Fault
 roccFence(ThreadContext *tc)
 {
     RoccAccelerator *accelerator = find(tc);
-    if (accelerator && accelerator->busy()) {
+    if (accelerator && accelerator->attachedTo(tc) && accelerator->busy()) {
         return std::make_shared<RoccFenceRetry>(accelerator);
     }
     return NoFault;

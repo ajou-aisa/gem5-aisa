@@ -96,6 +96,13 @@ class RoccAccelerator
 
     /** Suspend @tc now; activate it again once busy() turns false. */
     virtual void suspendUntilIdle(ThreadContext *tc) = 0;
+
+    /**
+     * True if @tc's core has its RoCC port wired to this accelerator. Other
+     * cores behave like a Rocket tile without RoCC: custom instructions are
+     * illegal and FENCE does not wait for the accelerator.
+     */
+    virtual bool attachedTo(ThreadContext *tc) const = 0;
 };
 
 void registerRocc(System *system, RoccAccelerator *accelerator);
