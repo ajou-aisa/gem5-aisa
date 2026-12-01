@@ -1082,9 +1082,13 @@ Execute::commitInst(MinorDynInstPtr inst, bool early_memory_issue,
         executeInfo[thread_id].lastPredictionSeqNum = inst->id.predictionSeqNum;
 
         /* Check to see if this instruction suspended the current thread. */
+        /* A correctly predicted branch (an ecall the predictor followed,
+         *  such as a futex wait) changes no stream, so it must not keep
+         *  the suspension from changing it: the next instruction would
+         *  reach commit on a suspended thread. */
         if (!inst->isFault() &&
             thread->status() == ThreadContext::Suspended &&
-            branch.isBubble() && /* It didn't branch too */
+            !branch.isStreamChange() && /* It didn't branch too */
             !isInterrupted(thread_id)) /* Don't suspend if we have
                 interrupts */
         {
