@@ -883,6 +883,7 @@ Execute::doInstCommitAccounting(MinorDynInstPtr inst)
      *  thread and system */
     if (!inst->staticInst->isMicroop() || inst->staticInst->isLastMicroop())
     {
+        cpu.traceFunctions(inst->pc->instAddr());
         thread->numInst++;
         thread->threadStats.numInsts++;
         cpu.commitStats[tid]->numInsts++;
