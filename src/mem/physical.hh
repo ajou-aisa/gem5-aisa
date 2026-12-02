@@ -163,6 +163,11 @@ class PhysicalMemory : public Serializable
     long pageSize;
 
     const bool isSparseRestore;
+    const bool checkpointMemRaw;
+
+    /** Map a raw base image and write an overlay's pages over it. */
+    void unserializeOverlay(int fd, const std::string &filepath,
+                            uint8_t *pmem, Addr range_size);
 
     // The physical memory used to provide the memory in the simulated
     // system
@@ -198,7 +203,8 @@ class PhysicalMemory : public Serializable
                    bool mmap_using_noreserve,
                    const std::string &shared_backstore,
                    bool auto_unlink_shared_backstore,
-                   bool is_sparse_restore = false);
+                   bool is_sparse_restore = false,
+                   bool checkpoint_mem_raw = false);
 
     /**
      * Unmap all the backing store we have used.

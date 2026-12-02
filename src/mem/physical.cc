@@ -39,6 +39,7 @@
 
 #include <fcntl.h>
 #include <sys/mman.h>
+#include <sys/stat.h>
 #include <sys/types.h>
 #include <sys/user.h>
 #include <unistd.h>
@@ -48,6 +49,7 @@
 #include <cerrno>
 #include <climits>
 #include <cstdio>
+#include <cstring>
 #include <iostream>
 #include <string>
 
@@ -82,14 +84,15 @@ PhysicalMemory::PhysicalMemory(const std::string &_name,
                                bool mmap_using_noreserve,
                                const std::string &shared_backstore,
                                bool auto_unlink_shared_backstore,
-                               bool is_sparse_restore)
+                               bool is_sparse_restore, bool checkpoint_mem_raw)
     : _name(_name),
       size(0),
       mmapUsingNoReserve(mmap_using_noreserve),
       sharedBackstore(shared_backstore),
       sharedBackstoreSize(0),
       pageSize(sysconf(_SC_PAGE_SIZE)),
-      isSparseRestore(is_sparse_restore)
+      isSparseRestore(is_sparse_restore),
+      checkpointMemRaw(checkpoint_mem_raw)
 {
     // Register cleanup callback if requested.
     if (auto_unlink_shared_backstore && !sharedBackstore.empty()) {
@@ -431,6 +434,30 @@ PhysicalMemory::serializeStore(CheckpointOut &cp, unsigned int store_id,
 
     // write memory file
     std::string filepath = CheckpointIn::dir() + "/" + filename.c_str();
+    if (checkpointMemRaw) {
+        int fd = open(filepath.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0666);
+        fatal_if(fd < 0, "Can't open raw memory checkpoint '%s': %s\n",
+                 filepath, strerror(errno));
+        fatal_if(ftruncate(fd, range_size) != 0,
+                 "Can't size raw memory checkpoint '%s': %s\n",
+                 filepath, strerror(errno));
+
+        constexpr size_t page_size = 4096;
+        const uint8_t zeros[page_size] = {};
+        for (Addr offset = 0; offset < range_size; offset += page_size) {
+            size_t len = std::min<Addr>(page_size, range_size - offset);
+            if (memcmp(pmem + offset, zeros, len) == 0)
+                continue;
+
+            fatal_if(pwrite(fd, pmem + offset, len, offset) != ssize_t(len),
+                     "Write failed on raw memory checkpoint '%s'\n",
+                     filepath);
+        }
+        fatal_if(close(fd) != 0, "Can't close raw memory checkpoint '%s'\n",
+                 filepath);
+        return;
+    }
+
     gzFile compressed_mem = gzopen(filepath.c_str(), "wb");
     if (compressed_mem == NULL)
         fatal("Can't open physical memory checkpoint file '%s'\n",
@@ -485,6 +512,49 @@ PhysicalMemory::unserialize(CheckpointIn &cp)
 }
 
 void
+PhysicalMemory::unserializeOverlay(int fd, const std::string &filepath,
+                                   uint8_t *pmem, Addr range_size)
+{
+    constexpr size_t page_size = 4096;
+    uint64_t length = 0;
+    fatal_if(pread(fd, &length, sizeof(length), 8) != sizeof(length) ||
+             length == 0 || length > 4096,
+             "Bad memory overlay header in '%s'\n", filepath);
+    std::string base(length, '\0');
+    fatal_if(pread(fd, base.data(), length, 16) != ssize_t(length),
+             "Bad memory overlay header in '%s'\n", filepath);
+
+    int base_fd = open(base.c_str(), O_RDONLY);
+    fatal_if(base_fd < 0, "Can't open memory overlay base '%s': %s\n",
+             base, strerror(errno));
+    struct stat info;
+    fatal_if(fstat(base_fd, &info) != 0 || info.st_size < 0 ||
+             Addr(info.st_size) != range_size,
+             "Memory overlay base '%s' is not %llu bytes\n", base,
+             range_size);
+    int flags = MAP_PRIVATE | MAP_FIXED;
+    if (mmapUsingNoReserve)
+        flags |= MAP_NORESERVE;
+    fatal_if(mmap(pmem, range_size, PROT_READ | PROT_WRITE, flags, base_fd,
+                  0) == MAP_FAILED,
+             "Can't mmap memory overlay base '%s': %s\n", base,
+             strerror(errno));
+    close(base_fd);
+
+    off_t at = 16 + length;
+    uint64_t offset;
+    while (pread(fd, &offset, sizeof(offset), at) == sizeof(offset)) {
+        fatal_if(offset % page_size || offset + page_size > range_size,
+                 "Bad page offset %#llx in memory overlay '%s'\n", offset,
+                 filepath);
+        fatal_if(pread(fd, pmem + offset, page_size, at + sizeof(offset)) !=
+                 ssize_t(page_size),
+                 "Short page in memory overlay '%s'\n", filepath);
+        at += sizeof(offset) + page_size;
+    }
+}
+
+void
 PhysicalMemory::unserializeStore(CheckpointIn &cp)
 {
     const uint32_t chunk_size = 16384;
@@ -496,12 +566,9 @@ PhysicalMemory::unserializeStore(CheckpointIn &cp)
     UNSERIALIZE_SCALAR(filename);
     std::string filepath = cp.getCptDir() + "/" + filename;
 
-    // mmap memoryfile
-    gzFile compressed_mem = gzopen(filepath.c_str(), "rb");
-    if (compressed_mem == NULL)
-        fatal("Can't open physical memory checkpoint file '%s'", filename);
-
     // we've already got the actual backing store mapped
+    fatal_if(store_id >= backingStore.size(),
+             "Invalid physical memory checkpoint store ID %u\n", store_id);
     uint8_t* pmem = backingStore[store_id].pmem;
     AddrRange range = backingStore[store_id].range;
 
@@ -514,6 +581,53 @@ PhysicalMemory::unserializeStore(CheckpointIn &cp)
     if (range_size != range.size())
         fatal("Memory range size has changed! Saw %lld, expected %lld\n",
               range_size, range.size());
+
+    int fd = open(filepath.c_str(), O_RDONLY);
+    fatal_if(fd < 0, "Can't open physical memory checkpoint '%s': %s\n",
+             filepath, strerror(errno));
+    uint8_t magic[2];
+    ssize_t magic_size = pread(fd, magic, sizeof(magic), 0);
+    fatal_if(magic_size < 0, "Can't read memory checkpoint '%s': %s\n",
+             filepath, strerror(errno));
+
+    if (magic_size != 2 || magic[0] != 0x1f || magic[1] != 0x8b) {
+        fatal_if(!sharedBackstore.empty(),
+                 "Raw memory checkpoint '%s' cannot use shared_backstore\n",
+                 filepath);
+        // An overlay: "SOCMOVL1", the length and path of a raw base image,
+        // then (offset, page) records. The base is mapped copy-on-write
+        // and each record's page written over it.
+        char tag[8];
+        if (pread(fd, tag, sizeof(tag), 0) == ssize_t(sizeof(tag)) &&
+            memcmp(tag, "SOCMOVL1", sizeof(tag)) == 0) {
+            unserializeOverlay(fd, filepath, pmem, range_size);
+            close(fd);
+            return;
+        }
+        struct stat info;
+        fatal_if(fstat(fd, &info) != 0,
+                 "Can't stat raw memory checkpoint '%s': %s\n",
+                 filepath, strerror(errno));
+        fatal_if(info.st_size < 0 || Addr(info.st_size) != range_size,
+                 "Raw memory checkpoint '%s' is %lld bytes; expected %llu\n",
+                 filepath, info.st_size, range_size);
+
+        // Keep all existing pmem pointers valid while making writes private.
+        int flags = MAP_PRIVATE | MAP_FIXED;
+        if (mmapUsingNoReserve)
+            flags |= MAP_NORESERVE;
+        void *mapped = mmap(pmem, range_size, PROT_READ | PROT_WRITE, flags,
+                            fd, 0);
+        fatal_if(mapped == MAP_FAILED,
+                 "Can't mmap raw memory checkpoint '%s': %s\n",
+                 filepath, strerror(errno));
+        close(fd);
+        return;
+    }
+
+    gzFile compressed_mem = gzdopen(fd, "rb");
+    fatal_if(!compressed_mem,
+             "Can't open gzip physical memory checkpoint '%s'\n", filepath);
 
     uint64_t curr_size = 0;
     uint32_t bytes_read;

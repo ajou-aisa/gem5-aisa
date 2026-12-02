@@ -115,6 +115,10 @@ class System(SimObject):
         "preventing physical memory allocation for unused guest regions.",
     )
 
+    checkpoint_mem_raw = Param.Bool(
+        False, "Write physical memory checkpoints as sparse raw files."
+    )
+
     cache_line_size = Param.Unsigned(64, "Cache line size in bytes")
 
     redirect_paths = VectorParam.RedirectPath([], "Path redirections")
