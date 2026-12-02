@@ -28,6 +28,8 @@
 
 #include <sim/futex_map.hh>
 
+#include <vector>
+
 namespace gem5
 {
 
@@ -187,6 +189,62 @@ bool
 FutexMap::is_waiting(ThreadContext *tc)
 {
     return waitingTcs.find(tc) != waitingTcs.end();
+}
+
+void
+FutexMap::serialize(CheckpointOut &cp) const
+{
+    std::vector<uint64_t> addrs, tgids, contexts, masks;
+    for (const auto &[key, waiters] : *this) {
+        for (const auto &waiter : waiters) {
+            addrs.push_back(key.addr);
+            tgids.push_back(key.tgid);
+            contexts.push_back(waiter.tc->contextId());
+            masks.push_back(static_cast<uint32_t>(waiter.bitmask));
+        }
+    }
+    paramOut(cp, "futexWaiters", addrs.size());
+    arrayParamOut(cp, "futexAddr", addrs);
+    arrayParamOut(cp, "futexTgid", tgids);
+    arrayParamOut(cp, "futexContext", contexts);
+    arrayParamOut(cp, "futexMask", masks);
+}
+
+void
+FutexMap::unserialize(CheckpointIn &cp,
+        const std::function<ThreadContext *(ContextID)> &tc_of)
+{
+    // Checkpoints from before waiters were saved have none of these.
+    size_t count = 0;
+    if (!optParamIn(cp, "futexWaiters", count, false))
+        return;
+    std::vector<uint64_t> addrs, tgids, contexts, masks;
+    arrayParamIn(cp, "futexAddr", addrs);
+    arrayParamIn(cp, "futexTgid", tgids);
+    arrayParamIn(cp, "futexContext", contexts);
+    arrayParamIn(cp, "futexMask", masks);
+    clear();
+    waitingTcs.clear();
+    for (size_t i = 0; i < addrs.size(); ++i) {
+        ThreadContext *tc = tc_of(static_cast<ContextID>(contexts[i]));
+        (*this)[FutexKey(addrs[i], tgids[i])].push_back(
+                WaiterState(tc, static_cast<int>(masks[i])));
+        waitingTcs.emplace(tc);
+    }
+}
+
+void
+FutexMap::replaceThreadContext(ThreadContext *old_tc, ThreadContext *new_tc)
+{
+    if (!waitingTcs.erase(old_tc))
+        return;
+    waitingTcs.emplace(new_tc);
+    for (auto &[key, waiters] : *this) {
+        for (auto &waiter : waiters) {
+            if (waiter.tc == old_tc)
+                waiter.tc = new_tc;
+        }
+    }
 }
 
 } // namespace gem5

@@ -29,10 +29,12 @@
 #ifndef __FUTEX_MAP_HH__
 #define __FUTEX_MAP_HH__
 
+#include <functional>
 #include <unordered_map>
 #include <unordered_set>
 
 #include <cpu/thread_context.hh>
+#include <sim/serialize.hh>
 
 namespace gem5
 {
@@ -137,6 +139,21 @@ class FutexMap : public std::unordered_map<FutexKey, WaiterList>
      * futex wait operation on any of the futexes tracked by this FutexMap.
      */
     bool is_waiting(ThreadContext *tc);
+
+    /**
+     * A CPU switch hands each thread to a new ThreadContext: the waiters
+     * must follow it, or a wakeup reactivates the switched-out CPU.
+     */
+    void replaceThreadContext(ThreadContext *old_tc, ThreadContext *new_tc);
+
+    /**
+     * Checkpoint the waiters (futex address, tgid, context id, bitmask) in
+     * wait order; restore them through the system's context lookup. The
+     * suspended state of each thread is the CPU's own checkpoint.
+     */
+    void serialize(CheckpointOut &cp) const;
+    void unserialize(CheckpointIn &cp,
+                     const std::function<ThreadContext *(ContextID)> &tc_of);
 
   private:
 

@@ -667,6 +667,7 @@ BaseCPU::takeOverFrom(BaseCPU *oldCPU)
         assert(newTC->contextId() == oldTC->contextId());
         assert(newTC->threadId() == oldTC->threadId());
         system->replaceThreadContext(newTC, newTC->contextId());
+        system->futexMap.replaceThreadContext(oldTC, newTC);
 
         /* This code no longer works since the zero register (e.g.,
          * r31 on Alpha) doesn't necessarily contain zero at this

@@ -348,6 +348,9 @@ System::serialize(CheckpointOut &cp) const
         paramOut(cp, csprintf("quiesceEndTick_%d", id), when);
     }
 
+    // SE threads asleep in a futex wait for a wakeup that names them here.
+    futexMap.serialize(cp);
+
     // also serialize the memories in the system
     physmem.serializeSection(cp, "physmem");
 }
@@ -365,6 +368,8 @@ System::unserialize(CheckpointIn &cp)
         }
         t.context->getCpuPtr()->schedule(t.resumeEvent, when);
     }
+
+    futexMap.unserialize(cp, [this](ContextID id) { return threads[id]; });
 
     // also unserialize the memories in the system
     physmem.unserializeSection(cp, "physmem");
