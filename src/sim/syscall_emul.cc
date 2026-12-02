@@ -160,10 +160,13 @@ exitImpl(SyscallDesc *desc, ThreadContext *tc, bool group, int status,
         if (walk->pid() == p->tgid())
             tg_lead = walk;
 
-        auto *tc = sys->threads[i];
-        if ((tc->status() != ThreadContext::Halted) &&
-            (tc->status() != ThreadContext::Halting) &&
-            (walk != p)) {
+        auto *other = sys->threads[i];
+        // Another thread is another context: threads restored from a
+        // checkpoint all point at the workload's Process, not at their
+        // clones, so the Process alone cannot tell them apart.
+        if ((other->status() != ThreadContext::Halted) &&
+            (other->status() != ThreadContext::Halting) &&
+            (other != tc)) {
             /**
              * Check if we share thread group with the pointer; this denotes
              * that we are not the last thread active in the thread group.
@@ -184,7 +187,7 @@ exitImpl(SyscallDesc *desc, ThreadContext *tc, bool group, int status,
                  * all threads in the group.
                  */
                 if (*(p->exitGroup)) {
-                    tc->halt();
+                    other->halt();
                 } else {
                     last_thread = false;
                 }
