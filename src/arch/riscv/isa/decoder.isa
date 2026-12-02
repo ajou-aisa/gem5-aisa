@@ -1333,6 +1333,19 @@ decode QUADRANT default Unknown::unknown() {
             }
         }
 
+        0x02: decode FUNCT3 {
+            0x3: decode FUNCT7 {
+                0x0: decode RD {
+                    // O3 executes at the ROB head, so squashed paths do
+                    // not emit. Minor already executes in order, so this
+                    // adds no serialization cost there.
+                    0x0: SystemOp::dio_event({{
+                        RiscvISA::dioEvent(xc->tcBase(), Rs1, Rs2);
+                    }}, IsNonSpeculative);
+                }
+            }
+        }
+
         0x03: decode FUNCT3 {
             format FenceOp {
                 0x0: fence({{
