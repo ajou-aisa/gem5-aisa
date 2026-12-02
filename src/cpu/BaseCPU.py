@@ -114,6 +114,12 @@ class BaseCPU(ClockedObject):
 
     function_trace = Param.Bool(False, "Enable function trace")
     function_trace_start = Param.Tick(0, "Tick to start function trace")
+    function_trace_scope = Param.String(
+        "",
+        "When set, write only the functions from the entry to a function "
+        "whose symbol contains this text until the CPU is back in the "
+        "function it came from, that function's line included",
+    )
 
     checker = Param.BaseCPU(NULL, "checker CPU")
 

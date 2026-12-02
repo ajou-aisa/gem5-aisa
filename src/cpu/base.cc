@@ -165,6 +165,7 @@ BaseCPU::BaseCPU(const Params &p, bool is_checker)
 
         currentFunctionStart = currentFunctionEnd = 0;
         functionEntryTick = p.function_trace_start;
+        functionTraceScope = p.function_trace_scope;
 
         if (p.function_trace_start == 0) {
             functionTracingEnabled = true;
@@ -838,10 +839,41 @@ BaseCPU::traceFunctionsInternal(Addr pc)
             currentFunctionStart = it->address();
         }
 
-        ccprintf(*functionTraceStream, " (%d)\n%d: %s",
-                 curTick() - functionEntryTick, curTick(), sym_str);
+        if (functionTraceScope.empty()) {
+            ccprintf(*functionTraceStream, " (%d)\n%d: %s",
+                     curTick() - functionEntryTick, curTick(), sym_str);
+        } else {
+            traceScopedFunction(sym_str);
+        }
         functionEntryTick = curTick();
     }
+}
+
+void
+BaseCPU::traceScopedFunction(const std::string &symbol)
+{
+    // The line written last ends here: give it its own duration.
+    if (functionLineOpen) {
+        ccprintf(*functionTraceStream, " (%d)", curTick() - functionEntryTick);
+        functionLineOpen = false;
+    }
+    bool write = functionScopeOpen;
+    if (!functionScopeOpen &&
+        symbol.find(functionTraceScope) != std::string::npos) {
+        // The function the scope was entered from: its line marks where the
+        // scope begins, and the scope ends when the CPU is back in it.
+        ccprintf(*functionTraceStream, "\n%d: %s (%d)", functionEntryTick,
+                 functionPreviousSymbol, curTick() - functionEntryTick);
+        functionScopeCaller = functionPreviousSymbol;
+        functionScopeOpen = write = true;
+    } else if (functionScopeOpen && symbol == functionScopeCaller) {
+        functionScopeOpen = false;
+    }
+    if (write) {
+        ccprintf(*functionTraceStream, "\n%d: %s", curTick(), symbol);
+        functionLineOpen = true;
+    }
+    functionPreviousSymbol = symbol;
 }
 
 void

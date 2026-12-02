@@ -629,8 +629,17 @@ class BaseCPU : public ClockedObject
     Addr currentFunctionStart;
     Addr currentFunctionEnd;
     Tick functionEntryTick;
+    // function_trace_scope: the text a scope's root symbol contains, the
+    // function the open scope returns to, the function before the current
+    // one, and whether the last written line still waits for its duration.
+    std::string functionTraceScope;
+    std::string functionScopeCaller;
+    std::string functionPreviousSymbol;
+    bool functionScopeOpen = false;
+    bool functionLineOpen = false;
     void enableFunctionTrace();
     void traceFunctionsInternal(Addr pc);
+    void traceScopedFunction(const std::string &symbol);
 
   private:
     static std::vector<BaseCPU *> cpuList;   //!< Static global cpu list
