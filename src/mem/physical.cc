@@ -594,12 +594,12 @@ PhysicalMemory::unserializeStore(CheckpointIn &cp)
         fatal_if(!sharedBackstore.empty(),
                  "Raw memory checkpoint '%s' cannot use shared_backstore\n",
                  filepath);
-        // An overlay: "SOCMOVL1", the length and path of a raw base image,
+        // An overlay: "DIOLOVL1", the length and path of a raw base image,
         // then (offset, page) records. The base is mapped copy-on-write
         // and each record's page written over it.
         char tag[8];
         if (pread(fd, tag, sizeof(tag), 0) == ssize_t(sizeof(tag)) &&
-            memcmp(tag, "SOCMOVL1", sizeof(tag)) == 0) {
+            memcmp(tag, "DIOLOVL1", sizeof(tag)) == 0) {
             unserializeOverlay(fd, filepath, pmem, range_size);
             close(fd);
             return;
