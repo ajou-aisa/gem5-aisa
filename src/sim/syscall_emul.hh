@@ -1961,8 +1961,8 @@ doClone(SyscallDesc *desc, ThreadContext *tc, RegVal flags, RegVal newStack,
         ctidBuf.copyOut(SETranslatingPortProxy(ctc));
     }
 
-    if (flags & OS::TGT_CLONE_CHILD_CLEARTID)
-        cp->childClearTID = (uint64_t)ctidPtr;
+    ctc->getSystemPtr()->threads.childClearTid(ctc->contextId()) =
+        (flags & OS::TGT_CLONE_CHILD_CLEARTID) ? (Addr)ctidPtr : 0;
 
     ctc->clearArchRegs();
 

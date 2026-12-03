@@ -126,6 +126,7 @@ class System : public SimObject, public PCEventScope
             ThreadContext *context = nullptr;
             bool active = false;
             Event *resumeEvent = nullptr;
+            Addr childClearTid = 0;
 
             void resume();
             std::string name() const;
@@ -154,6 +155,8 @@ class System : public SimObject, public PCEventScope
         friend class System;
 
       public:
+        Addr &childClearTid(ContextID id) { return thread(id).childClearTid; }
+
         class const_iterator
         {
           private:

@@ -303,12 +303,6 @@ class Process : public SimObject
     bool *exitGroup;
     std::shared_ptr<MemState> memState;
 
-    /**
-     * Calls a futex wakeup at the address specified by this pointer when
-     * this process exits.
-     */
-    uint64_t childClearTID;
-
     // Process was forked with SIGCHLD set.
     bool *sigchld;
 

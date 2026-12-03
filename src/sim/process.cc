@@ -132,7 +132,6 @@ Process::Process(const ProcessParams &params, EmulationPageTable *pTable,
       _pgid(params.pgid), drivers(params.drivers),
       fds(std::make_shared<FDArray>(
                   params.input, params.output, params.errout)),
-      childClearTID(0),
       ADD_STAT(numSyscalls, statistics::units::Count::get(),
                "Number of system calls")
 {

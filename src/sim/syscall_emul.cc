@@ -112,7 +112,7 @@ ignoreWithEnosysFunc(SyscallDesc *desc, ThreadContext *tc)
 static void
 exitFutexWake(ThreadContext *tc, VPtr<> addr, uint64_t tgid)
 {
-    // Clear value at address pointed to by thread's childClearTID field.
+    // Clear the thread's registered TID address before waking the joiner.
     TypedBufferArg<uint32_t> ctidBuf(addr);
     *ctidBuf = 0;
     ctidBuf.copyOut(SETranslatingPortProxy(tc));
@@ -141,8 +141,11 @@ exitImpl(SyscallDesc *desc, ThreadContext *tc, bool group, int status,
     if (group)
         *p->exitGroup = true;
 
-    if (p->childClearTID)
-        exitFutexWake(tc, p->childClearTID, p->tgid());
+    auto &clear_tid = sys->threads.childClearTid(tc->contextId());
+    if (clear_tid) {
+        exitFutexWake(tc, clear_tid, p->tgid());
+        clear_tid = 0;
+    }
 
     bool last_thread = true;
     Process *parent = nullptr, *tg_lead = nullptr;
@@ -321,7 +324,7 @@ setTidAddressFunc(SyscallDesc *desc, ThreadContext *tc, VPtr<> tidPtr)
 {
     auto process = tc->getProcessPtr();
 
-    process->childClearTID = tidPtr;
+    tc->getSystemPtr()->threads.childClearTid(tc->contextId()) = tidPtr;
     return process->pid();
 }
 

@@ -346,6 +346,7 @@ System::serialize(CheckpointOut &cp) const
             when = t.resumeEvent->when();
         ContextID id = t.context->contextId();
         paramOut(cp, csprintf("quiesceEndTick_%d", id), when);
+        paramOut(cp, csprintf("childClearTid_%d", id), t.childClearTid);
     }
 
     // SE threads asleep in a futex wait for a wakeup that names them here.
@@ -362,6 +363,8 @@ System::unserialize(CheckpointIn &cp)
     for (auto &t: threads.threads) {
         Tick when = 0;
         ContextID id = t.context->contextId();
+        optParamIn(cp, csprintf("childClearTid_%d", id), t.childClearTid,
+                   false);
         if (!optParamIn(cp, csprintf("quiesceEndTick_%d", id), when) ||
                 !when || !t.resumeEvent) {
             continue;
