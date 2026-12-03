@@ -52,6 +52,7 @@
 
 #include "base/bitfield.hh"
 #include "base/compiler.hh"
+#include "base/cprintf.hh"
 #include "base/loader/symtab.hh"
 #include "base/logging.hh"
 #include "base/trace.hh"
@@ -225,6 +226,20 @@ ElfObject::ElfObject(ImageFileDataPtr ifd) : ObjectFile(ifd)
                 if (_symtab.insert(symbol)) {
                     DPRINTF(Loader, "Symbol: %-40s value %#x.\n",
                             symbol.name(), symbol.address());
+                } else if (binding == loader::Symbol::Binding::Local) {
+                    // Translation units may each define a local symbol of
+                    // the same name. Keep later ones under name@address so
+                    // an address inside them is not attributed to whatever
+                    // symbol precedes it.
+                    const auto first = _symtab.find(symbol.name());
+                    if (first != _symtab.end() &&
+                        first->address() != symbol.address()) {
+                        _symtab.insert(loader::Symbol(
+                            binding, symbol_type,
+                            csprintf("%s@%#x", symbol.name(),
+                                     symbol.address()),
+                            sym.st_value, sym.st_size));
+                    }
                 }
             }
         }
